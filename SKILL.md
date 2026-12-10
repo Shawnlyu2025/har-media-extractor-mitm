@@ -23,19 +23,19 @@ All-in-one Python capture + extraction workflow powered by `mitmproxy`. No Reqab
 ## Workflow
 
 ### Option A: Live Capture & Auto-Extract (No GUI Proxy Needed)
-1. Start the capture proxy (on Windows, add `--auto-proxy` to automatically configure and restore the system proxy):
+1. Start the capture proxy (on Windows, add `--auto-proxy` to auto-configure/restore system proxy, and `--auto-scroll` to scroll hands-free until all reviews finish loading):
    ```bash
-   # Kuaituantuan reviews & main feed
-   python "<skill_dir>/scripts/mitm_capture.py" --mode ktt --out "./output" --auto-proxy
+   # Kuaituantuan reviews & main feed (hands-free auto-scroll on Windows)
+   python "<skill_dir>/scripts/mitm_capture.py" --mode ktt --out "./output" --auto-proxy --auto-scroll
 
    # Any other Mini Program / App / Website media
-   python "<skill_dir>/scripts/mitm_capture.py" --mode media --out "./output" --min-kb 10 --auto-proxy
+   python "<skill_dir>/scripts/mitm_capture.py" --mode media --out "./output" --min-kb 10 --auto-proxy --auto-scroll
 
    # Dump raw JSON APIs for custom Excel/CSV conversion
    python "<skill_dir>/scripts/mitm_capture.py" --mode json --out "./output" --auto-proxy
    ```
-2. Ask the user to open the target Mini Program / page in desktop WeChat (or browser) and scroll through all content. The terminal prints live capture counts.
-3. When the user finishes scrolling and presses `Ctrl + C`:
+2. Ask the user to open the target Mini Program / page in desktop WeChat (or browser). With `--auto-scroll`, the user places the cursor inside the page during the 6-second countdown and can abort anytime by moving the cursor to the top-left corner or pressing `Ctrl + C`.
+3. When all data finishes loading (`has_more=false` or idle timeout) or the user presses `Ctrl + C`:
    * Windows system proxy is automatically restored.
    * `har_extract.py` automatically runs to download all media and generate `晒单汇总.csv` + `晒单文案汇总.txt`.
    * The temporary `.har` file is deleted automatically for privacy (pass `--keep-har` to keep it).

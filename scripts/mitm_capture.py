@@ -5,16 +5,20 @@ Zero-Reqable Capture & Extract Launcher (powered by mitmproxy).
 Features:
   1. --install-cert : Generates & installs the mitmproxy HTTPS root certificate.
   2. Live capture   : Starts local mitmdump proxy (with optional Windows --auto-proxy),
-                      shows real-time Kuaituantuan review counts, and on Ctrl+C
-                      automatically runs har_extract.py to download all assets.
+                      shows real-time Kuaituantuan review counts, and automatically
+                      runs har_extract.py to download all assets on stop.
+  3. --auto-scroll  : Optional Windows hands-free mouse-wheel scroller with human-like
+                      randomized intervals, top-left corner failsafe, and automatic
+                      stop when all reviews are loaded or traffic goes idle.
 """
 
 import argparse
 import ctypes
 import datetime
+import json
 import platform
+import random
 import shutil
-import signal
 import subprocess
 import sys
 import time
@@ -25,11 +29,29 @@ ADDON_PATH = SCRIPT_DIR / "mitm_addon.py"
 EXTRACTOR_PATH = SCRIPT_DIR / "har_extract.py"
 
 
+class _POINT(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+
+def get_cursor_pos() -> tuple[int, int]:
+    pt = _POINT()
+    ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
+    return pt.x, pt.y
+
+
+def scroll_down_windows(notches: int = 3) -> None:
+    """Send gentle downward mouse wheel scroll events at current cursor position."""
+    MOUSEEVENTF_WHEEL = 0x0800
+    WHEEL_DELTA = 120
+    for _ in range(notches):
+        ctypes.windll.user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, -WHEEL_DELTA, 0)
+        time.sleep(random.uniform(0.05, 0.12))
+
+
 def find_mitmdump() -> str:
     exe = shutil.which("mitmdump")
     if exe:
         return exe
-    # Fallback: check same Scripts/bin directory as current Python interpreter
     py_dir = Path(sys.executable).parent
     for cand in (py_dir / "mitmdump.exe", py_dir / "Scripts" / "mitmdump.exe", py_dir / "mitmdump"):
         if cand.exists():
@@ -101,8 +123,8 @@ class WindowsSystemProxy:
     def _notify_wininet(self) -> None:
         try:
             wininet = ctypes.windll.Wininet
-            wininet.InternetSetOptionW(0, 39, 0, 0)  # INTERNET_OPTION_SETTINGS_CHANGED
-            wininet.InternetSetOptionW(0, 37, 0, 0)  # INTERNET_OPTION_REFRESH
+            wininet.InternetSetOptionW(0, 39, 0, 0)
+            wininet.InternetSetOptionW(0, 37, 0, 0)
         except Exception:
             pass
 
@@ -143,12 +165,107 @@ class WindowsSystemProxy:
             print(f"[WARN] 还原系统代理失败，请在 Windows 设置中手动关闭代理：{e}")
 
 
+def read_status(status_path: Path) -> dict:
+    if not status_path.exists():
+        return {}
+    try:
+        return json.loads(status_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def run_auto_scroll_loop(
+    proc: subprocess.Popen,
+    status_path: Path,
+    mode: str,
+    interval: float,
+    idle_timeout: float,
+) -> None:
+    if platform.system() != "Windows":
+        print("[WARN] --auto-scroll 目前仅支持 Windows，已切换为手动滑动模式（按 Ctrl+C 结束）。")
+        proc.wait()
+        return
+
+    print("\n[自动滚动已启用]")
+    print("  1. 请在 6 秒内打开目标小程序/晒单页，并将鼠标指针停留在内容区域内。")
+    print("  2. 滚动期间请勿移动鼠标；随时把鼠标移至【屏幕左上角】或按【Ctrl+C】可立即中止。")
+    for sec in range(6, 0, -1):
+        print(f"  倒计时 {sec} 秒...", flush=True)
+        time.sleep(1)
+
+    print("[自动滚动] 开始拟人节奏向下滚动...", flush=True)
+    started_at = time.time()
+
+    while proc.poll() is None:
+        # Failsafe: moving cursor to top-left corner stops scrolling immediately
+        x, y = get_cursor_pos()
+        if x < 20 and y < 20:
+            print("\n[手动中止] 检测到鼠标移至屏幕左上角，停止自动滚动。", flush=True)
+            break
+
+        # Perform human-like scroll burst
+        scroll_down_windows(notches=random.randint(3, 5))
+
+        # Wait with randomized jitter
+        wait_sec = max(0.4, interval * random.uniform(0.75, 1.35))
+        end_sleep = time.time() + wait_sec
+        while time.time() < end_sleep:
+            x, y = get_cursor_pos()
+            if x < 20 and y < 20:
+                print("\n[手动中止] 检测到鼠标移至屏幕左上角，停止自动滚动。", flush=True)
+                return
+            time.sleep(0.15)
+
+        # Check capture status for auto-stop
+        st = read_status(status_path)
+        if not st:
+            continue
+
+        if mode == "ktt":
+            has_more = st.get("ktt_has_more")
+            captured = st.get("ktt_captured") or 0
+            total = st.get("ktt_total")
+            if has_more is False and captured > 0:
+                print(f"\n[自动停止] 检测到 has_more=false，已加载全部 {captured} 条晒单！", flush=True)
+                break
+            if total and captured >= total:
+                print(f"\n[自动停止] 已捕获 {captured}/{total} 条晒单，全部完成！", flush=True)
+                break
+
+        last_ts = st.get("last_activity_ts") or started_at
+        if (st.get("total_entries") or 0) > 0 and (time.time() - last_ts) >= idle_timeout:
+            print(
+                f"\n[自动停止] 连续 {int(idle_timeout)} 秒无新请求到达，判定已滚动到底部！",
+                flush=True,
+            )
+            break
+
+
+def stop_mitmdump(proc: subprocess.Popen, stop_path: Path) -> None:
+    if proc.poll() is not None:
+        return
+    try:
+        stop_path.write_text("stop", encoding="utf-8")
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=8)
+    except subprocess.TimeoutExpired:
+        proc.terminate()
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
 def run_capture(args: argparse.Namespace) -> None:
     mitmdump = find_mitmdump()
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     out_dir = Path(args.out).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     har_path = out_dir / f"captured_{ts}.har"
+    status_path = out_dir / f".status_{ts}.json"
+    stop_path = out_dir / f".stop_{ts}.flag"
 
     cmd = [
         mitmdump,
@@ -159,31 +276,40 @@ def run_capture(args: argparse.Namespace) -> None:
         str(ADDON_PATH),
         "--set",
         f"har_out={har_path}",
+        "--set",
+        f"status_file={status_path}",
+        "--set",
+        f"stop_file={stop_path}",
     ]
 
     print("=" * 60)
     print(f"启动本地抓包代理: 127.0.0.1:{args.port}")
     if not args.auto_proxy:
         print(f"请将系统/微信代理设置为 127.0.0.1:{args.port}（或加 --auto-proxy 自动接管）")
-    print("现在请在电脑版微信/浏览器里打开目标页面并滑完所有内容。")
-    print("刷完后，回到本窗口按 【Ctrl + C】 自动停止抓包并开始批量下载！")
+    if not args.auto_scroll:
+        print("现在请在电脑版微信/浏览器里打开目标页面并滑完所有内容。")
+        print("刷完后，回到本窗口按 【Ctrl + C】 自动停止抓包并开始批量下载！")
     print("=" * 60)
 
     with WindowsSystemProxy(args.port, enabled=args.auto_proxy):
         proc = subprocess.Popen(cmd)
         try:
-            proc.wait()
-        except KeyboardInterrupt:
-            print("\n正在停止抓包并写入 HAR...")
-            if platform.system() == "Windows":
-                proc.send_signal(signal.CTRL_C_EVENT)
+            if args.auto_scroll:
+                run_auto_scroll_loop(
+                    proc=proc,
+                    status_path=status_path,
+                    mode=args.mode,
+                    interval=args.scroll_interval,
+                    idle_timeout=args.idle_timeout,
+                )
             else:
-                proc.send_signal(signal.SIGINT)
-            try:
-                proc.wait(timeout=8)
-            except subprocess.TimeoutExpired:
-                proc.terminate()
-                proc.wait(timeout=3)
+                proc.wait()
+        except KeyboardInterrupt:
+            print("\n收到 Ctrl+C，正在停止抓包并写入 HAR...")
+        finally:
+            stop_mitmdump(proc, stop_path)
+            status_path.unlink(missing_ok=True)
+            stop_path.unlink(missing_ok=True)
 
     if not har_path.exists():
         print("[WARN] 未生成 HAR 文件，可能未捕获到任何数据。")
@@ -232,6 +358,23 @@ def main() -> None:
         "--auto-proxy",
         action="store_true",
         help="Windows only: automatically set and restore system proxy",
+    )
+    parser.add_argument(
+        "--auto-scroll",
+        action="store_true",
+        help="Windows only: automatically scroll down until all reviews load or traffic goes idle",
+    )
+    parser.add_argument(
+        "--scroll-interval",
+        type=float,
+        default=1.2,
+        help="Base seconds between auto-scroll bursts (default: 1.2)",
+    )
+    parser.add_argument(
+        "--idle-timeout",
+        type=float,
+        default=18.0,
+        help="Seconds with no new data before auto-scroll stops (default: 18)",
     )
     parser.add_argument("--keep-har", action="store_true", help="Keep temporary .har file after extraction")
     parser.add_argument("--min-kb", type=int, default=10, help="For media mode: min file size in KB")
