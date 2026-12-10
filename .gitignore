@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.har
+output/
+*_素材/
+*_快团团素材/
+*_媒体素材/
+*_JSON导出/
+.DS_Store
+Thumbs.db
