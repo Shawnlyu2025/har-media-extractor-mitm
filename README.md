@@ -27,7 +27,9 @@
      * `01_晒单图片/`（按 `序号_日期_用户昵称_图N/视频N` 规范命名）
      * `晒单汇总.csv`（UTF-8-SIG，Excel 直接打开不乱码）
      * `晒单文案汇总.txt`（纯文本发圈素材合集）
-2. **通用媒体模式 (`--mode media`)**
+2. **小红书专精模式 (`--mode xhs`)**
+   * 自动解析小红书收藏夹列表、笔记正文与标签、点赞/收藏/评论数、全部内页高清大图、高清 `.mp4` 视频原文件及评论区明细，输出 `小红书笔记汇总.csv`、`小红书评论明细.csv`、`covers/`、`notes_images/`、`notes_videos/`。
+3. **通用媒体模式 (`--mode media`)**
    * 适用于群接龙、微店、有赞、小红书小程序、拼多多/淘宝 H5、公众号画册等任意小程序或网页。
    * 自动过滤 `< 10KB` 图标与埋点图，去重下载所有高清图片和视频。
 3. **通用 JSON 导出模式 (`--mode json`)**
@@ -86,6 +88,7 @@ python scripts/mitm_capture.py --mode json --out ./output --auto-proxy
 ```bash
 python scripts/har_extract.py inspect "path/to/file.har"
 python scripts/har_extract.py ktt "path/to/file.har" "./output"
+python scripts/har_extract.py xhs "path/to/file.har" "./output"
 python scripts/har_extract.py media "path/to/file.har" "./output" --min-kb 10
 python scripts/har_extract.py json "path/to/file.har" "./output" --filter "keyword"
 ```

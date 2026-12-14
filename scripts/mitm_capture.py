@@ -344,7 +344,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--mode",
-        choices=["ktt", "media", "json", "inspect", "har-only"],
+        choices=["ktt", "xhs", "media", "json", "inspect", "har-only"],
         default="ktt",
         help="Extraction mode after capture (default: ktt)",
     )

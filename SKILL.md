@@ -4,9 +4,9 @@ description: >-
   Zero-Reqable (pure Python + mitmproxy) traffic capture and media/data extractor.
   Automatically launches a local HTTPS proxy, captures WeChat Mini Program / app / web
   traffic in real time (with live Kuaituantuan review progress), and downloads images,
-  videos, and structured CSV/JSON on exit without needing Reqable, Charles, or Fiddler.
-  Use when the user wants an all-in-one CLI/Python capture workflow without installing
-  a GUI proxy tool, or wants to extract Kuaituantuan (快团团) / Mini Program assets directly.
+  videos, comments, and structured CSV/JSON on exit without needing Reqable, Charles, or
+  Fiddler. Supports Kuaituantuan (快团团), Xiaohongshu (小红书 收藏夹/笔记/图片/视频/评论),
+  and general media/JSON extraction.
 ---
 
 # HAR Media & Data Extractor (Zero-Reqable / mitmproxy Edition)
@@ -28,6 +28,9 @@ All-in-one Python capture + extraction workflow powered by `mitmproxy`. No Reqab
    # Kuaituantuan reviews & main feed (hands-free auto-scroll on Windows)
    python "<skill_dir>/scripts/mitm_capture.py" --mode ktt --out "./output" --auto-proxy --auto-scroll
 
+   # Xiaohongshu boards, notes, images, videos & comments
+   python "<skill_dir>/scripts/mitm_capture.py" --mode xhs --out "./output" --auto-proxy
+
    # Any other Mini Program / App / Website media
    python "<skill_dir>/scripts/mitm_capture.py" --mode media --out "./output" --min-kb 10 --auto-proxy --auto-scroll
 
@@ -44,6 +47,7 @@ All-in-one Python capture + extraction workflow powered by `mitmproxy`. No Reqab
 ```bash
 python "<skill_dir>/scripts/har_extract.py" inspect "<file.har>"
 python "<skill_dir>/scripts/har_extract.py" ktt "<file.har>" "<output_dir>"
+python "<skill_dir>/scripts/har_extract.py" xhs "<file.har>" "<output_dir>"
 python "<skill_dir>/scripts/har_extract.py" media "<file.har>" "<output_dir>" --min-kb 10
 python "<skill_dir>/scripts/har_extract.py" json "<file.har>" "<output_dir>"
 ```
